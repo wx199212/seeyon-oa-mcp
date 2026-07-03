@@ -223,12 +223,13 @@ export class SeeyonApiClient {
 
   /**
    * 文件上传（multipart/form-data）
-   * 使用致远 OA SOAP 上传服务: /seeyon/uploadService.do?method=processUploadService
+   * V10 REST API: POST /seeyon/rest/attachment?token=&firstSave=true
+   *   不加 firstSave=true 参数，附件不会被保存到数据库！
    *
    * @param fileName 上传文件名
    * @param fileContent 文件内容（Buffer 或 string）
    * @param contentType 文件的 MIME 类型（默认自动推断）
-   * @returns 成功返回文件 ID（字符串），失败返回错误信息
+   * @returns 成功返回 fileUrl，失败返回错误信息
    */
   async uploadFile(
     fileName: string,
@@ -242,22 +243,21 @@ export class SeeyonApiClient {
         ? Buffer.from(fileContent, "utf-8")
         : fileContent;
 
-    // 构建 multipart body（form-data 的 name 必须为 "1"，这是致远的要求）
+    // 构建 multipart body（form-data field name = "file"）
     const parts: Buffer[] = [];
-    // Part header
     const header = [
       `--${boundary}`,
-      `Content-Disposition: form-data; name="1"; filename="${fileName}"`,
+      `Content-Disposition: form-data; name="file"; filename="${fileName}"`,
       `Content-Type: ${contentType || this.guessContentType(fileName)}`,
       "",
       ""].join("\r\n");
     parts.push(Buffer.from(header, "utf-8"));
     parts.push(contentBuffer);
-    // Closing delimiter
     parts.push(Buffer.from(`\r\n--${boundary}--\r\n`, "utf-8"));
 
     const body = Buffer.concat(parts);
-    const url = `${this.baseUrl}/seeyon/uploadService.do?method=processUploadService&senderLoginName=${encodeURIComponent(this.loginName)}&token=${encodeURIComponent(token)}`;
+    // ★ 关键: firstSave=true — 不加此参数附件不存数据库!
+    const url = `${this.baseUrl}/seeyon/rest/attachment?token=${encodeURIComponent(token)}&firstSave=true`;
 
     let resp: Response;
     try {
@@ -278,14 +278,20 @@ export class SeeyonApiClient {
     if (!text || text.includes("<!DOCTYPE") || text.includes("<html")) {
       return { success: false, error: `上传失败 [HTTP ${resp.status}]` };
     }
-    // 成功时返回文件ID（纯数字字符串），多个文件以 "|" 分隔
-    if (/^-?\d+$/.test(text)) {
-      return { success: true, fileId: text };
+
+    // 解析响应: { "atts": [{ "fileUrl": "-123...", "filename": "..." }] }
+    try {
+      const json = JSON.parse(text);
+      if (json.atts && Array.isArray(json.atts) && json.atts.length > 0) {
+        const fileUrl = json.atts[0].fileUrl;
+        if (fileUrl) {
+          return { success: true, fileId: String(fileUrl) };
+        }
+      }
+      return { success: false, error: `响应缺少 atts[0].fileUrl: ${text.substring(0, 200)}` };
+    } catch {
+      return { success: false, error: `响应不是有效JSON: ${text.substring(0, 200)}` };
     }
-    if (text.includes("|") && /^(-?\d+\|)+-?\d+$/.test(text)) {
-      return { success: true, fileId: text }; // 多文件
-    }
-    return { success: false, error: `上传响应异常: ${text.substring(0, 200)}` };
   }
 
   /**

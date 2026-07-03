@@ -23,22 +23,29 @@ export function registerBpmTools(client: SeeyonApiClient) {
       "formmain_1393": {   // ★ 主表名，键为字段**显示名称**
         "申请人": "张三",   // 文本字段直接填字符串
         "文件类型": 1,     // 枚举/下拉字段填数字选项ID
-        "附件": "1"        // 附件控件固定填字符串 "1"
+        "附件": "1",       // ★ 附件控件固定填 "1"（标志位）
+        "上传附件1": "subRef" // ★ CAP4附件关联：必须与 formContentAtt.subReference 匹配
       }
     },
-    "thirdAttachments": [ // ★ CAP4附件映射（可选）
-      { "subReference": 0, "fileUrl": fileId数字, "sort": 1 }
+    "formContentAtt": [    // ★ CAP4附件映射（Since V8.0）
+      { "subReference": subRef, "fileUrl": fileId数字, "sort": 1 }
     ]
   }
 }
 \`\`\`
 
+**附件上传流程：**
+1. 先调用文件上传：POST /seeyon/rest/attachment?firstSave=true（form-data field="file"）
+2. 获取响应中 atts[0].fileUrl 作为附件ID
+3. 填入 formContentAtt 的 fileUrl
+
 **关键字段规则：**
-- 表单数据 key = 字段**显示名**（如"申请人"、"附件"），不是系统名 field0001
-- 枚举/下拉字段值 = 数字选项ID（从0开始）
-- 附件控件：formData里不要手写附件值，工具会自动生成 subReference 并回填
-- ★ 附件关联原理：formData[附件字段] = subReference（唯一Long） ←→ thirdAttachments[].subReference = 同一个值
-- 成功响应 code=0（不是1！），返回 processId/affairId/summaryId/workitems`,
+- 表单数据 key = 字段**显示名**（如"申请人"），不是系统名 field0001
+- 枚举/下拉字段值 = 数字选项ID
+- 附件控件 formData["附件"] = "1"（标志位）
+- ★ formData["上传附件1"] 必须与 formContentAtt[].subReference 值一致（建立映射）
+- ★ formContentAtt.fileUrl = REST上传返回的 fileUrl（Long型数字，可为负数）
+- 成功响应 code=0，返回 processId/affairId/summaryId/workitems`,
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -46,9 +53,8 @@ export function registerBpmTools(client: SeeyonApiClient) {
           subject: { type: "string", description: "流程标题" },
           draft: { type: "string", description: "发送模式: \"0\"=立即发送(默认), \"1\"=保存草稿" },
           formMainName: { type: "string", description: "主表名，如 formmain_1393（默认自动推断）" },
-          formData: { type: "object", description: '表单字段键值对。键=字段显示名("申请人"), 值=内容。枚举用数字ID。附件字段不要手填（由工具自动处理）' },
+          formData: { type: "object", description: '表单字段键值对。键=字段显示名("申请人"), 值=内容。枚举用数字ID。附件字段填"1"（由工具自动处理）' },
           attachmentFileIds: { type: "array", items: { type: "number" }, description: 'CAP4附件fileId列表（数字类型）。每个元素对应一个已上传文件的ID' },
-          attachmentFieldName: { type: "string", description: '附件字段的显示名（默认"附件"）。用于回填 subReference 到 formData' },
         },
         required: ["templateCode"],
       },
@@ -69,19 +75,18 @@ export function registerBpmTools(client: SeeyonApiClient) {
         const formData: Record<string, unknown> = { ...((args.formData as Record<string, unknown>) || {}) };
 
         // CAP4 附件处理
-        // ★ 关键：subReference 必须与 formData 中附件字段的 value 一致
-        // 官方文档: subReference = "对应的附件字段的 value 值"
+        // ★ formData["附件"] = "1"（标志位）
+        // ★ formData["上传附件1"] = subRef（与 formContentAtt.subReference 匹配建立映射）
+        // ★ formContentAtt 替代 thirdAttachments（CAP4 Since V8.0）
         const attachmentFileIds = args.attachmentFileIds as number[] | undefined;
         if (attachmentFileIds && Array.isArray(attachmentFileIds) && attachmentFileIds.length > 0) {
-          const attachmentFieldName = (args.attachmentFieldName as string) || "附件";
-          // 生成唯一引用号（Long），用作 formData 和 thirdAttachments 之间的桥梁
+          // 附件标志位
+          formData["附件"] = "1";
+          // 生成唯一 subReference，同时填入 formData 和 formContentAtt
           const subReference = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+          formData["上传附件1"] = String(subReference);
 
-          // 回填 formData：附件字段值 = subReference（字符串）
-          formData[attachmentFieldName] = String(subReference);
-
-          // 构建 thirdAttachments：subReference 必须与 formData 中的值一致
-          (body.data as Record<string, unknown>).thirdAttachments =
+          (body.data as Record<string, unknown>).formContentAtt =
             attachmentFileIds.map((fileId, idx) => ({
               subReference,
               fileUrl: fileId,
