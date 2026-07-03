@@ -1,0 +1,50 @@
+{
+  "name": "seeyon-oa-mcp",
+  "version": "1.0.0",
+  "description": "致远OA MCP Server - 封装致远互联协同办公平台 REST API 为 MCP 工具，支持公文管理、协同事项、组织模型、BPM流程等53个工具",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "seeyon-oa-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "watch": "tsc --watch",
+    "dev": "tsc && node dist/index.js",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "seeyon",
+    "seeyon-oa",
+    "致远",
+    "协同办公",
+    "oa",
+    "office-automation",
+    "bpm",
+    "edoc",
+    "collaboration"
+  ],
+  "license": "MIT",
+  "author": "王鑫鑫",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wx199212/seeyon-oa-mcp"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.log
+
+# 测试脚本（含OA密码等敏感信息，不纳入版本控制）
+test-*.js
+test-*.ts
+test-*.txt
+verify-znsp.js
+all-min.js
+main_page.html
